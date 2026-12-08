@@ -1,0 +1,59 @@
+name: keep-alive
+
+on:
+  schedule:
+    - cron: "0 */4 * * *"
+  workflow_dispatch:
+
+jobs:
+  visit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install browser
+        run: |
+          pip install playwright
+          playwright install --with-deps chromium
+
+      - name: Visit the app like a real user
+        env:
+          APP_URL: https://dlgenaimodeldeployment-hqmcdxkksgesqvzbzsnewd.streamlit.app/
+        run: |
+          python - <<'EOF'
+          import os, sys, time
+          from playwright.sync_api import sync_playwright
+
+          url = os.environ["APP_URL"]
+          title = "Industrial Surface Defect Detection"
+
+          with sync_playwright() as p:
+              browser = p.chromium.launch()
+              page = browser.new_page()
+              page.goto(url, timeout=120000)
+              page.wait_for_timeout(10000)
+
+              wake = page.get_by_text("Yes, get this app back up!")
+              if wake.count():
+                  print("App was asleep - clicking wake-up button")
+                  wake.first.click()
+
+              deadline = time.time() + 300
+              found = False
+              while time.time() < deadline and not found:
+                  for fr in page.frames:
+                      try:
+                          if title in fr.inner_text("body", timeout=2000):
+                              found = True
+                              break
+                      except Exception:
+                          pass
+                  if not found:
+                      page.wait_for_timeout(5000)
+
+              browser.close()
+              print("APP IS UP" if found else "APP DID NOT LOAD")
+              sys.exit(0 if found else 1)
+          EOF
